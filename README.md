@@ -1,78 +1,85 @@
 # dev-services
 
-A personal toolbox of reusable, project-agnostic Docker services for local development.
+PostgreSQL, MySQL y Redis en Docker para reutilizarlos desde tus proyectos locales.
 
-The idea: instead of installing MySQL, PostgreSQL, Redis, etc. directly on your machine, you spin them up on demand as Docker containers and connect to them from `localhost`. Your applications (e.g. a Laravel app) keep running directly on the host — only the databases/caches live in containers. This repo is not tied to any specific project; it's just infrastructure you keep around and reuse across all of them.
+## Arrancar
 
-Each service is independent: you start only what you need (e.g. just Postgres), and it doesn't affect the others.
+Necesitas `uv`, Docker en ejecución y Docker Compose con soporte para `up --wait`. `uv` descarga Python 3.12 si hace falta y prepara `.venv` con las versiones de `uv.lock`. El primer arranque puede requerir internet para descargar Python, las dependencias y las imágenes. [Instalación de uv](https://docs.astral.sh/uv/getting-started/installation/)
 
-## Prerequisites
-
-- [Docker Engine](https://docs.docker.com/engine/install/)
-- The Docker Compose plugin (`docker compose version` should work)
-
-## Setup
-
-Copy the example environment file and adjust values if you want non-default credentials/ports:
+Desde la raíz del repositorio:
 
 ```bash
-cp .env.example .env
+uv run --locked dev-services setup
+uv run --locked dev-services panel
 ```
 
-`.env` is gitignored, so your local credentials never get committed.
+`setup` crea `.env` con contraseñas locales y espera a que los servicios estén disponibles. Para iniciar solo PostgreSQL y Redis, usa `setup postgres redis`. Para editar los puertos antes del primer arranque, usa `setup --no-start`.
 
-## Starting and stopping services
+Abre el panel en [127.0.0.1:8787](http://127.0.0.1:8787). Desde allí puedes iniciar o detener servicios, ver sus logs y copiar sus datos de acceso. Los contenedores siguen activos al cerrar el panel. Si Docker arranca con el equipo, los contenedores que dejaste activos vuelven a arrancar.
 
-Each service lives behind its own Compose [profile](https://docs.docker.com/compose/profiles/), so you can start only what you need.
+## Gestionar desde la terminal
 
-**Postgres**
+| Quiero… | Comando |
+|---|---|
+| Ver estado y puertos | `uv run --locked dev-services status` |
+| Iniciar un servicio | `uv run --locked dev-services up postgres` |
+| Detener un servicio | `uv run --locked dev-services stop postgres` |
+| Seguir los logs | `uv run --locked dev-services logs -f postgres` |
+| Abrir el panel en otro puerto | `uv run --locked dev-services panel --port 9000` |
+
+Omite el nombre en `up`, `stop`, `status` o `logs` para operar sobre todos. `stop` conserva los datos.
+
+## Conectar un proyecto
+
+| Servicio | Dirección desde tu PC | Datos de acceso en `.env` |
+|---|---|---|
+| PostgreSQL | `127.0.0.1:5432` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` |
+| MySQL | `127.0.0.1:3306` | `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` |
+| Redis | `127.0.0.1:6379` | Acceso local sin contraseña |
+
+Crea una base y un usuario por proyecto en PostgreSQL o MySQL. Usa un prefijo de claves por proyecto en Redis. Si una app corre en Docker, conéctala a la red de Compose de este repositorio y usa el nombre del servicio como host.
+
+Los tres servicios guardan sus datos en volúmenes nombrados. Las variables de inicialización de PostgreSQL y MySQL se aplican al crear un volumen vacío. Cambia las credenciales de un volumen existente en el propio servidor.
+
+## Mantener el proyecto
+
+`docker-compose.yml` define los servicios. El proyecto Python vive en `src/dev_services/` y usa la configuración de `pyproject.toml`, `.python-version` y `uv.lock` en la raíz.
 
 ```bash
-docker compose --profile postgres up -d
-docker compose --profile postgres down
+uv sync --locked
+uv add nombre-del-paquete
+uv run --locked uvicorn dev_services.web.app:app --reload --host 127.0.0.1 --port 8787
 ```
 
-**MySQL**
+`uv run` sincroniza el entorno al arrancar. `uv sync --locked` sirve para prepararlo por adelantado y `uv add` actualiza las dependencias y el lockfile.
+
+<details>
+<summary>Arranque opcional con systemd</summary>
+
+En Linux, guarda esta unidad en `~/.config/systemd/user/dev-services.service`. Usa la ruta de la raíz del repositorio y la de `uv`, que puedes obtener con `command -v uv`.
+
+```ini
+[Unit]
+Description=Panel local de dev-services
+
+[Service]
+WorkingDirectory=/ruta/absoluta/dev-services
+ExecStart=/ruta/absoluta/uv run --locked dev-services panel
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
 
 ```bash
-docker compose --profile mysql up -d
-docker compose --profile mysql down
+systemctl --user daemon-reload
+systemctl --user enable --now dev-services.service
 ```
 
-**Redis**
+</details>
 
-```bash
-docker compose --profile redis up -d
-docker compose --profile redis down
-```
+## Si ya usabas este repositorio
 
-You can also start more than one at a time by repeating `--profile`:
+`setup` conserva tu `.env`. Si vienes de una versión que usaba `latest`, comprueba las versiones de tus bases existentes antes de ejecutar `setup` o `up`. Puedes indicar las imágenes compatibles en `POSTGRES_IMAGE`, `MYSQL_IMAGE` y `REDIS_IMAGE` dentro de `.env`. Para cambiar la versión mayor de una base existente, sigue el procedimiento de migración de su motor.
 
-```bash
-docker compose --profile postgres --profile redis up -d
-```
-
-Data for Postgres and MySQL is stored in named Docker volumes, so it persists across `down`/`up` cycles. To wipe a service's data, remove its volume explicitly (e.g. `docker volume rm dev-services_postgres_data`).
-
-## Connecting from a host application
-
-All services bind only to `127.0.0.1`, so they're reachable from your host machine but not from other devices on your network.
-
-| Service  | Host        | Default port | Credentials/env vars |
-|----------|-------------|---------------|-----------------------|
-| Postgres | `127.0.0.1` | `5432`        | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` |
-| MySQL    | `127.0.0.1` | `3306`        | `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` (or `MYSQL_ROOT_PASSWORD` for root) |
-| Redis    | `127.0.0.1` | `6379`        | none by default |
-
-Use the values you set in your `.env` file (or the defaults from `.env.example` if you didn't change them) when configuring your application's database/cache connection.
-
-## Adding new services
-
-To add another service later (e.g. MongoDB), follow the same pattern in `docker-compose.yml`:
-
-1. Add a new service block with its own `profiles: ["name"]` entry.
-2. Bind its port(s) to `127.0.0.1` using an environment variable, e.g. `"127.0.0.1:${MONGO_PORT:-27017}:27017"`.
-3. Add a named volume if it needs persistent data.
-4. Add the corresponding environment variables (with defaults) to `.env.example`.
-
-That's it — the new service can then be started independently with `docker compose --profile name up -d`.
+Si conservas claves de un Redis creado antes de añadir el volumen `/data` y AOF, expórtalas antes de recrear el contenedor.

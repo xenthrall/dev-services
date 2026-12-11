@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Servicios locales · dev-services</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/panel.css') }}">
+    <script src="{{ url_for('static', path='/panel.js') }}" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="frame site-header-inner">
+            <div class="brand">
+                <span class="terminal-mark" aria-hidden="true"><i></i></span>
+                dev-services
+            </div>
+            <span class="docker-status" id="docker-status" data-state="{{ 'offline' if error or warning else 'online' }}">
+                <span class="dot"></span><span>{{ 'Docker sin confirmar' if error or warning else 'Docker conectado' }}</span>
+            </span>
+        </div>
+    </header>
+
+    <main class="frame">
+        <div class="page-heading">
+            <div>
+                <h1>Servicios locales</h1>
+                <p>Gestiona tus contenedores y copia sus datos de conexión.</p>
+            </div>
+            <div class="refresh-tools">
+                <span id="refresh-time">Actualización automática</span>
+                <button type="button" class="button button-neutral" id="refresh-services">
+                    <span class="icon" aria-hidden="true">↻</span> Actualizar
+                </button>
+            </div>
+        </div>
+
+        <div id="services-root">
+            {% include "_services.html" %}
+        </div>
+
+        <footer class="site-footer">
+            <span><span class="dot"></span> Acceso local</span>
+            <code>127.0.0.1</code>
+        </footer>
+    </main>
+
+    <p id="activity" class="toast" role="status" aria-atomic="true"></p>
+
+    <dialog id="logs-dialog" aria-labelledby="logs-title">
+        <div class="dialog-header">
+            <div>
+                <h2 id="logs-title">Logs</h2>
+                <p>Últimas 100 líneas</p>
+            </div>
+            <form method="dialog">
+                <button class="button button-icon" type="submit" aria-label="Cerrar logs" autofocus>×</button>
+            </form>
+        </div>
+        <pre id="logs-output" tabindex="0" aria-label="Salida del servicio"></pre>
+        <div class="dialog-footer">
+            <button type="button" class="button button-neutral" id="refresh-logs">
+                <span class="icon" aria-hidden="true">↻</span> Actualizar logs
+            </button>
+        </div>
+    </dialog>
+</body>
+</html>

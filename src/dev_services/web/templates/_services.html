@@ -1,0 +1,111 @@
+{% macro copy(value, label, key) %}
+<button type="button" class="button button-icon copy-button" data-copy="{{ value }}"
+    data-focus="{{ key }}"
+    aria-label="Copiar {{ label }}" title="Copiar {{ label }}"><span class="copy-icon" aria-hidden="true"></span></button>
+{% endmacro %}
+
+{% if message %}
+<p class="notice" data-result data-error="{{ 'true' if failed else 'false' }}">{{ message }}</p>
+{% endif %}
+
+<div data-snapshot data-connection="{{ 'offline' if error or warning else 'online' }}">
+    {% if error or warning %}
+    <div class="notice notice-error" role="alert">
+        <strong>Estado de Docker sin confirmar</strong>
+        <p>{{ error or warning }}</p>
+    </div>
+    {% endif %}
+
+    {% if not has_env %}
+    {% set setup_command = 'uv run --locked dev-services setup --no-start' %}
+    <div class="notice notice-setup">
+        <div>
+            <strong>Prepara tu entorno para iniciar servicios</strong>
+            <p>Ejecuta este comando desde la raíz del repositorio.</p>
+        </div>
+        <div class="copy-command">
+            <code>{{ setup_command }}</code>
+            {{ copy(setup_command, 'comando', 'setup-copy') }}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if services %}
+    {% set ready = services | selectattr('status', 'in', ['Disponible', 'En ejecución']) | list | length %}
+    {% set stopped = services | selectattr('status', 'equalto', 'Detenido') | list | length %}
+    <div class="summary" aria-label="Resumen de servicios">
+        <div><span><i class="dot dot-ready"></i> Activos</span><strong>{{ ready }}</strong></div>
+        <div><span><i class="dot dot-offline"></i> Detenidos</span><strong>{{ stopped }}</strong></div>
+        <div><span><i class="dot dot-attention"></i> Otros estados</span><strong>{{ services | length - ready - stopped }}</strong></div>
+    </div>
+
+    <div class="services">
+        {% for service in services %}
+        {% set name = service_names.get(service.name, service.name) %}
+        {% set active = service.status in ['Disponible', 'En ejecución', 'Iniciando', 'Reiniciando', 'Sin respuesta', 'Pausado'] %}
+        {% set action = 'stop' if active else 'start' %}
+        <article class="card" data-service="{{ service.name }}" data-label="{{ name }}">
+            <header class="card-header">
+                <div class="service-identity">
+                    <span class="service-icon" aria-hidden="true"><i></i></span>
+                    <div>
+                        <h2>{{ name }}</h2>
+                        <code class="image-name">{{ service.image }}</code>
+                    </div>
+                </div>
+                <span class="service-status" data-state="{{ service.status }}"><i class="dot"></i><span>{{ service.status }}</span></span>
+            </header>
+
+            <dl class="connection">
+                {% if service.port %}
+                {% set address = service.host ~ ':' ~ service.port %}
+                <div>
+                    <dt>Dirección</dt>
+                    <dd><code>{{ address }}</code>{{ copy(address, 'dirección de ' ~ name, service.name ~ '-address') }}</dd>
+                </div>
+                {% endif %}
+                {% if service.user %}
+                <div>
+                    <dt>Usuario</dt>
+                    <dd><code>{{ service.user }}</code>{{ copy(service.user, 'usuario de ' ~ name, service.name ~ '-user') }}</dd>
+                </div>
+                {% endif %}
+                {% if service.database %}
+                <div>
+                    <dt>Base de datos</dt>
+                    <dd><code>{{ service.database }}</code>{{ copy(service.database, 'base de datos de ' ~ name, service.name ~ '-database') }}</dd>
+                </div>
+                {% endif %}
+                {% if service.password and has_env %}
+                <div>
+                    <dt>Contraseña</dt>
+                    <dd>
+                        <code class="password-mask" data-password-mask aria-label="Contraseña oculta">••••••••••</code>
+                        <code id="{{ service.name }}-password" data-password hidden>{{ service.password }}</code>
+                        <button type="button" class="button button-text" data-toggle-password
+                            data-focus="{{ service.name }}-reveal" aria-expanded="false"
+                            aria-controls="{{ service.name }}-password">Mostrar</button>
+                        {{ copy(service.password, 'contraseña de ' ~ name, service.name ~ '-password') }}
+                    </dd>
+                </div>
+                {% elif service.name == 'redis' %}
+                <div><dt>Autenticación</dt><dd>Sin contraseña</dd></div>
+                {% endif %}
+            </dl>
+
+            <div class="card-actions">
+                <button type="button" class="button {{ 'button-neutral' if active else 'button-primary' }}"
+                    data-action="{{ action }}" data-focus="{{ service.name }}-action"
+                    {% if warning or (not has_env and not active) %}data-blocked disabled{% endif %}>
+                    {{ 'Detener' if active else 'Iniciar' }}
+                </button>
+                <button type="button" class="button button-neutral" data-logs
+                    data-focus="{{ service.name }}-logs" {% if warning %}disabled{% endif %}>Ver logs</button>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% elif not error %}
+    <p class="notice">Compose no define servicios.</p>
+    {% endif %}
+</div>

@@ -4,3 +4,8 @@
 # Local Docker volume data (if ever bind-mounted instead of named volumes)
 volumes/
 data/
+
+# Entorno de uv y bytecode de Python
+.venv/
+__pycache__/
+*.pyc
